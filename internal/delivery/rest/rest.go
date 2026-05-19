@@ -28,6 +28,7 @@ func New(port int16, usecase *usecase.Usecase) *Rest {
 		usecase: usecase,
 	}
 	r.srv = fuego.NewServer(
+		fuego.WithAddr(fmt.Sprintf("127.0.0.1:%d", port)),
 		fuego.WithEngineOptions(
 			fuego.WithOpenAPIConfig(
 				fuego.OpenAPIConfig{
