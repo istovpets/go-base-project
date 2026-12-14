@@ -1,13 +1,14 @@
 package app
 
 import (
+	"fmt"
+
 	"base-project/internal/config"
 	"base-project/internal/delivery/rest"
 	"base-project/internal/infrastructure/repository"
 	"base-project/internal/infrastructure/repository/postgres"
 	"base-project/internal/infrastructure/repository/postgres/queries"
 	"base-project/internal/usecase"
-	"fmt"
 
 	"github.com/istovpets/pgxhelper/sqlsetpgxhelper"
 	"github.com/istovpets/sqlset"
@@ -16,6 +17,7 @@ import (
 func (a *App) Config() *config.Config {
 	a.configOnce.Do(func() {
 		var err error
+
 		a.config, err = config.New()
 		if err != nil {
 			panicError(fmt.Errorf("failed to load config: %w", err))
@@ -29,7 +31,7 @@ func (a *App) Repository() repository.Repository {
 	a.repositoryOnce.Do(func() {
 		sqlSet, err := sqlset.New(queries.QueriesFS)
 		if err != nil {
-			panicError(fmt.Errorf("failed to load queries: %v", err))
+			panicError(fmt.Errorf("failed to load queries: %w", err))
 		}
 
 		a.repository = postgres.New(sqlsetpgxhelper.New(sqlSet))

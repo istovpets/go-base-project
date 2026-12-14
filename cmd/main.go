@@ -1,18 +1,28 @@
 package main
 
 import (
-	"base-project/internal/app"
-	"base-project/internal/pkg/utils"
 	"context"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"base-project/internal/app"
+	"base-project/internal/pkg/logging"
 )
 
 func main() {
+	if err := run(); err != nil {
+		os.Exit(1)
+	}
+}
+
+// run starts the application and waits for it to stop. An error means abnormal
+// termination: main then exits with a non-zero code.
+func run() (err error) {
+	defer app.Recover(&err)
+
 	a := app.New()
-	defer a.Recover()
 
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
@@ -21,16 +31,18 @@ func main() {
 	defer stop()
 
 	slog.Debug("application starting...")
-	err := a.Start(cancel)
-	if err != nil {
-		slog.Error("failed to start the application", utils.LogErr(err))
 
-		return
+	err = a.Start(cancel)
+	if err != nil {
+		slog.Error("failed to start the application", logging.Err(err))
+
+		return err
 	}
+
 	defer func() {
-		err = a.Stop()
+		err := a.Stop()
 		if err != nil {
-			slog.Error("error occurred while stopping the application", utils.LogErr(err))
+			slog.Error("error occurred while stopping the application", logging.Err(err))
 		}
 
 		slog.Debug("application stopped")
@@ -38,18 +50,20 @@ func main() {
 
 	err = a.CheckHealth(ctx)
 	if err != nil {
-		slog.Error("failed to check health", utils.LogErr(err))
+		slog.Error("failed to check health", logging.Err(err))
 		cancel(err)
 
-		return
+		return err
 	}
 
 	slog.Debug("application started")
 
 	err = a.Wait(ctx)
 	if err != nil {
-		slog.Error("shutdown due to error", utils.LogErr(err))
+		slog.Error("shutdown due to error", logging.Err(err))
 	}
 
 	slog.Debug("application stopping...")
+
+	return err
 }

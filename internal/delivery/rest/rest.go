@@ -1,8 +1,8 @@
 package rest
 
 import (
-	"base-project/internal/usecase"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,35 +10,47 @@ import (
 	"sync"
 	"time"
 
+	"base-project/internal/usecase"
+
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-fuego/fuego"
 )
 
 type Rest struct {
 	srv     *fuego.Server
-	port    int16
+	port    uint16
 	stopCh  chan struct{}
 	usecase *usecase.Usecase
 	once    sync.Once
 }
 
-func New(port int16, usecase *usecase.Usecase) *Rest {
+func New(port uint16, usecase *usecase.Usecase) *Rest {
 	r := &Rest{
 		port:    port,
 		stopCh:  make(chan struct{}),
 		usecase: usecase,
 	}
 	r.srv = fuego.NewServer(
-		fuego.WithAddr(fmt.Sprintf("127.0.0.1:%d", port)),
+		fuego.WithAddr(fmt.Sprintf(":%d", port)),
 		fuego.WithEngineOptions(
 			fuego.WithOpenAPIConfig(
 				fuego.OpenAPIConfig{
-					JSONFilePath:     "doc/openapi.json",
+					// fuego serves the spec at /swagger/openapi.json from memory, the file is not needed.
+					// Without this option fuego writes doc/openapi.json to the current directory.
+					DisableLocalSave: true,
 					PrettyFormatJSON: true,
+					// The server fuego adds by itself gets the URL "http://" + server address,
+					// i.e. "http://:<port>" without a host, and Stoplight Elements cannot send requests.
+					DisableDefaultServer: true,
 				},
 			),
 			fuego.WithErrorHandler(errorHandler),
 		),
 	)
+
+	// A relative URL is resolved against the URL the spec was loaded from, so
+	// Stoplight Elements sends requests to the host and port the page was opened at.
+	r.srv.OpenAPI.Description().Servers = openapi3.Servers{{URL: "/"}}
 
 	fuego.Use(r.srv, recoverMiddleware())
 
@@ -84,7 +96,7 @@ func (r *Rest) Start(cancel context.CancelCauseFunc) {
 		close(ready)
 
 		err := r.srv.Run()
-		if err != nil && err != http.ErrServerClosed {
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			cancel(err)
 		}
 
@@ -95,16 +107,13 @@ func (r *Rest) Start(cancel context.CancelCauseFunc) {
 }
 
 func (r *Rest) Stop() error {
-	if r.srv == nil {
-		return nil
-	}
-
 	slog.Info("Stopping HTTP server...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	var err error
+
 	r.once.Do(func() {
 		err = r.srv.Shutdown(ctx)
 	})
@@ -129,14 +138,20 @@ func (r *Rest) Ping(ctx context.Context) error {
 		Timeout: requestTimeout,
 	}
 
-	url := "http://" + r.srv.Addr + "/ping"
+	// The server listens on all interfaces, so it also answers on loopback. r.srv.Addr does not
+	// fit here: with the address ":9999" the URL "http://:9999/ping" has no host.
+	url := fmt.Sprintf("http://127.0.0.1:%d/ping", r.port)
 
 	for {
-		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+		// The error is not checked: NewRequestWithContext returns it only for an invalid method,
+		// a nil context or an unparsable URL. The method here is a constant, the context is never nil
+		// (context.WithTimeout would panic on nil earlier), and the URL is built from 127.0.0.1
+		// and the port number, so it always parses.
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 
 		resp, err := client.Do(req)
 		if err == nil {
-			resp.Body.Close() //nolint:errcheck
+			resp.Body.Close()
 
 			if resp.StatusCode == http.StatusOK {
 				return nil

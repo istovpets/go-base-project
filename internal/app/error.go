@@ -1,23 +1,31 @@
 package app
 
-import "log/slog"
+import (
+	"log/slog"
 
-type ErrorPanic struct {
+	"base-project/internal/pkg/logging"
+)
+
+type PanicError struct {
 	Err error
 }
 
-func (e ErrorPanic) Error() string {
+func (e *PanicError) Error() string {
 	return e.Err.Error()
 }
 
 func panicError(err error) {
-	panic(ErrorPanic{Err: err})
+	panic(&PanicError{Err: err})
 }
 
-func (a *App) Recover() {
+// Recover recovers a PanicError panic and stores its error in *errp, so that main
+// exits with a non-zero code. It is a function rather than a method: it is deferred before
+// calling New, which may panic itself. Other panics are re-raised.
+func Recover(errp *error) {
 	if r := recover(); r != nil {
-		if err, ok := r.(ErrorPanic); ok {
-			slog.Error("failed to initialize application", slog.String("err", err.Error()))
+		if err, ok := r.(*PanicError); ok {
+			slog.Error("failed to initialize application", logging.Err(err))
+			*errp = err.Err
 
 			return
 		}

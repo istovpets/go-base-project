@@ -1,19 +1,21 @@
-package integration
+package integration_test
 
 import (
-	"base-project/internal/delivery/rest"
-	"base-project/internal/infrastructure/repository"
-	"base-project/internal/infrastructure/repository/postgres"
-	"base-project/internal/infrastructure/repository/postgres/queries"
-	"base-project/internal/pkg/utils"
-	"base-project/internal/usecase"
 	"context"
 	"log"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
+
+	"base-project/internal/delivery/rest"
+	"base-project/internal/infrastructure/repository"
+	"base-project/internal/infrastructure/repository/postgres"
+	"base-project/internal/infrastructure/repository/postgres/queries"
+	"base-project/internal/usecase"
 
 	"github.com/istovpets/pgxhelper/sqlsetpgxhelper"
 	"github.com/istovpets/sqlset"
@@ -42,8 +44,10 @@ const (
 )
 
 var (
-	srv  *httptest.Server
-	repo repository.Repository
+	srv       *httptest.Server
+	repo      repository.Repository
+	dbConnStr string
+	appBin    string
 )
 
 // TestMain sets up the test environment before running tests and tears it down afterward.
@@ -62,16 +66,31 @@ func run(m *testing.M) int {
 
 		return 1
 	}
-	defer pg.Terminate(context.Background()) //nolint:errcheck
+	defer pg.Terminate(context.Background()) //nolint:errcheck // an error stopping the container after the tests does not affect their result
 
-	connStr, err := pg.ConnectionString(ctx, "sslmode=disable")
+	dbConnStr, err = pg.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
 		log.Printf("failed to get connection string: %v", err)
 
 		return 1
 	}
 
-	repo, err = initRepository(connStr)
+	binDir, err := os.MkdirTemp("", "app-bin-")
+	if err != nil {
+		log.Printf("failed to create directory for application binary: %v", err)
+
+		return 1
+	}
+	defer os.RemoveAll(binDir)
+
+	appBin, err = buildApp(ctx, binDir)
+	if err != nil {
+		log.Printf("failed to build application: %v", err)
+
+		return 1
+	}
+
+	repo, err = initRepository(dbConnStr)
 	if err != nil {
 		log.Printf("failed to initialize repository: %v", err)
 
@@ -79,12 +98,7 @@ func run(m *testing.M) int {
 	}
 	defer repo.Close()
 
-	srv, err = initApp(repo)
-	if err != nil {
-		log.Printf("failed to initialize application: %v", err)
-
-		return 1
-	}
+	srv = initApp(repo)
 	defer srv.Close()
 
 	return m.Run()
@@ -133,11 +147,14 @@ func initRepository(connStr string) (*postgres.Database, error) {
 
 // applyMigrations runs database migrations.
 func applyMigrations(pool *pgxpool.Pool) error {
-	goose.SetDialect("postgres") //nolint:errcheck
-	db := stdlib.OpenDBFromPool(pool)
-	defer db.Close() //nolint:errcheck
+	if err := goose.SetDialect("postgres"); err != nil {
+		return err
+	}
 
-	dir := filepath.Join(utils.ProjectRoot(), "migrations", "postgres", "main")
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+
+	dir := filepath.Join(projectRoot(), "migrations", "postgres", "main")
 	if err := goose.Up(db, dir); err != nil {
 		return err
 	}
@@ -145,11 +162,47 @@ func applyMigrations(pool *pgxpool.Pool) error {
 	return nil
 }
 
+// buildApp builds the application binary into dir and returns its path.
+func buildApp(ctx context.Context, dir string) (string, error) {
+	bin := filepath.Join(dir, "app")
+
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd")
+	cmd.Dir = projectRoot()
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+
+	return bin, nil
+}
+
 // initApp sets up the application's HTTP server for testing.
-func initApp(repo repository.Repository) (*httptest.Server, error) {
+func initApp(repo repository.Repository) *httptest.Server {
 	usacase := usecase.New(repo)
 	rest := rest.New(serverPort, usacase)
-	srv := httptest.NewServer(rest.Mux())
 
-	return srv, nil
+	return httptest.NewServer(rest.Mux())
+}
+
+// projectRoot returns the project root: the nearest directory with go.mod above this file.
+// The path is taken from runtime.Caller rather than the working directory, so it does not depend on where go test is run from.
+func projectRoot() string {
+	_, b, _, _ := runtime.Caller(0)
+	dir := filepath.Dir(b)
+
+	for range 10 {
+		if dir == "/" || dir == "." {
+			panic("project root not found")
+		}
+
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+
+		dir = filepath.Dir(dir)
+	}
+
+	panic("project root not found")
 }

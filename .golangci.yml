@@ -1,0 +1,137 @@
+version: "2"
+run:
+  go: "1.27"
+  tests: true
+  allow-parallel-runners: true
+linters:
+  enable:
+    - asasalint # passing []any as a single argument to a variadic func(...any)
+    - asciicheck # identifiers with non-ASCII symbols
+    - bidichk # dangerous Unicode character sequences
+    - bodyclose # HTTP response body is closed
+    - canonicalheader # net/http.Header names in canonical form
+    - containedctx # context.Context in struct fields
+    - copyloopvar # unnecessary copying of loop variables (Go 1.22+)
+    - cyclop # cyclomatic complexity of functions and packages
+    - decorder # order and count of type, const, var and func declarations
+    - dupl # code clones
+    - durationcheck # multiplication of two time.Duration values
+    - errcheck # unchecked errors
+    - errchkjson # types passed to JSON encoding functions; reports unsupported types and cases where the error check can be omitted
+    - errname # sentinel errors are prefixed with Err, error types are suffixed with Error
+    - errorlint # code that breaks error wrapping (Go 1.13+)
+    - exptostd # functions from golang.org/x/exp that can be replaced with standard library functions
+    - fatcontext # nested contexts in loops
+    - funcorder # order of functions, methods and constructors
+    - funlen # long functions
+    - gocheckcompilerdirectives # compiler directives (//go:)
+    - gochecknoinits # init functions
+    - gochecksumtype # exhaustiveness of switch over sum types
+    - gocognit # cognitive complexity of functions
+    - goconst # repeated strings that could be constants
+    - gocritic # bugs, performance and style issues
+    - gocyclo # cyclomatic complexity of functions
+    - goprintffuncname # printf-like function names end with f
+    - gosec # security problems in source code
+    - gosmopolitan # i18n/l10n anti-patterns
+    - govet # suspicious constructs, such as Printf calls whose arguments do not match the format string
+    - iface # incorrect use of interfaces, unnecessary interfaces
+    - importas # consistent import aliases
+    - ineffassign # assignments whose values are never used
+    - interfacebloat # number of methods in an interface
+    - intrange # for loops that could use range over an integer
+    - lll
+    - loggercheck # key-value pairs in calls of common loggers (kitlog, klog, logr, zap)
+    - makezero # slices declared with non-zero initial length
+    - mirror # wrong mirror patterns of bytes/strings usage
+    - misspell
+    - musttag # field tags in marshaled and unmarshaled structs
+    - nakedret # naked returns in long functions
+    - nestif # deeply nested if statements
+    - nilerr # returning nil after checking that the error is not nil
+    - nlreturn # blank line before return and branch statements
+    - noctx
+    - nolintlint # ill-formed or insufficient nolint directives
+    - nosprintfhostport # building a host:port address with Sprintf
+    - perfsprint # fmt.Sprintf calls that can be replaced with faster alternatives
+    - prealloc # slices that could be preallocated
+    - predeclared # shadowing of predeclared Go identifiers
+    - promlinter # Prometheus metric names (promlint)
+    - protogetter # direct reads of proto message fields instead of getters
+    - reassign # reassignment of package variables
+    - recvcheck # consistency of method receiver types
+    - spancheck # mistakes with OpenTelemetry and Census spans
+    - sqlclosecheck # sql.Rows and sql.Stmt are closed
+    - staticcheck # advanced static analysis
+    - testableexamples # examples have expected output and are testable
+    - testifylint # usage of github.com/stretchr/testify
+    - testpackage # tests in a separate _test package
+    - thelper # test helpers call t.Helper()
+    - tparallel # incorrect use of t.Parallel()
+    - unconvert # unnecessary type conversions
+    - unparam # unused function parameters
+    - unused # unused constants, variables, functions and types
+    - usestdlibvars # places where standard library constants and variables can be used
+    - usetesting # functions that have a replacement in the testing package
+    - wastedassign # wasted assignments
+    - whitespace # blank lines at the start and end of blocks
+    - wsl_v5 # blank lines between statements
+    - iotamixing # iota mixed with non-iota declarations in one const block
+  settings:
+    cyclop:
+      # Maximum function complexity. Default: 10.
+      max-complexity: 15
+      # Maximum average package complexity; a value above 0.0 enables the check. Default: 0.0.
+      package-average: 10.0
+    errcheck:
+      # Report type assertions without checking the result: `a := b.(MyStruct)`. Default: false.
+      check-type-assertions: true
+    funlen:
+      # Maximum number of lines in a function; a negative value disables the check. Default: 60.
+      lines: 65
+      # Maximum number of statements in a function; a negative value disables the check. Default: 40.
+      statements: 42
+    lll:
+      # Maximum line length. A tab counts as one character (configured with tab-width). Default: 120.
+      line-length: 150
+    nolintlint:
+      # Linters for which an explanation in a nolint directive is not required. Default: [].
+      allow-no-explanation: [ funlen, gocognit, golines, unparam, dupl, unused ]
+      # Require a non-empty explanation after each nolint directive. Default: false.
+      require-explanation: true
+      # Require a nolint directive to name the linter being suppressed. Default: false.
+      require-specific: true
+    staticcheck:
+      # List of checks: https://staticcheck.dev/docs/configuration/options/#checks
+      # A check is disabled with a minus sign: [ "all", "-SA1000", "-SA1001" ].
+      # Default: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022"]
+      checks: [ "all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022" ]
+    wsl_v5:
+      allow-first-in-block: true
+      allow-whole-block: false
+      branch-max-lines: 2
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - base-project
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

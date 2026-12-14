@@ -1,13 +1,14 @@
-package integration
+package integration_test
 
 import (
-	"base-project/internal/domain"
 	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
 	"time"
+
+	"base-project/internal/domain"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -18,120 +19,140 @@ const testTimeout = 10 * time.Second
 
 func TestUserEndpoints(t *testing.T) {
 	var createdUser domain.User
-	client := &http.Client{
-		Timeout: testTimeout,
+
+	t.Run("CreateUser", func(t *testing.T) { createdUser = testCreateUser(t) })
+	t.Run("GetUser", func(t *testing.T) { testGetUser(t, createdUser) })
+	t.Run("GetUsers", testGetUsers)
+	t.Run("UpdateUser", func(t *testing.T) { testUpdateUser(t, createdUser) })
+	t.Run("DeleteUser", func(t *testing.T) { testDeleteUser(t, createdUser) })
+}
+
+// testCreateUser creates a user via POST /user and returns the created user.
+func testCreateUser(t *testing.T) domain.User {
+	t.Helper()
+
+	userData := domain.UserData{
+		Name: "John",
 	}
 
-	// --- Test Create User ---
-	t.Run("CreateUser", func(t *testing.T) {
-		userData := domain.UserData{
-			Name: "John",
-		}
-		body, _ := json.Marshal(userData)
+	resp := doRequest(t, http.MethodPost, "/user", userData)
+	defer resp.Body.Close()
 
-		resp, err := client.Post(srv.URL+"/user", "application/json", bytes.NewBuffer(body))
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var createdUser domain.User
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&createdUser))
+
+	assert.NotEqual(t, uuid.Nil, createdUser.ID)
+	assert.Equal(t, userData.Name, createdUser.Name)
+
+	return createdUser
+}
+
+// testGetUser checks that GET /user/{id} returns the created user.
+func testGetUser(t *testing.T, createdUser domain.User) {
+	t.Helper()
+
+	require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
+
+	resp := doRequest(t, http.MethodGet, "/user/"+createdUser.ID.String(), nil)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var user domain.User
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&user))
+
+	assert.Equal(t, createdUser.ID, user.ID)
+	assert.Equal(t, createdUser.Name, user.Name)
+}
+
+// testGetUsers checks that GET /user returns at least one user.
+func testGetUsers(t *testing.T) {
+	resp := doRequest(t, http.MethodGet, "/user", nil)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var users []domain.User
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&users))
+
+	assert.GreaterOrEqual(t, len(users), 1)
+}
+
+// testUpdateUser checks that PUT /user/{id} changes the user name.
+func testUpdateUser(t *testing.T, createdUser domain.User) {
+	t.Helper()
+
+	require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
+
+	updatedUserData := domain.UserData{
+		Name: "Jane",
+	}
+
+	resp := doRequest(t, http.MethodPut, "/user/"+createdUser.ID.String(), updatedUserData)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var updatedUser domain.User
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&updatedUser))
+
+	assert.Equal(t, createdUser.ID, updatedUser.ID)
+	assert.Equal(t, updatedUserData.Name, updatedUser.Name)
+}
+
+// testDeleteUser checks that DELETE /user/{id} deletes the user: after deletion
+// GET /user/{id} responds with 404 and the error title "Not found".
+func testDeleteUser(t *testing.T, createdUser domain.User) {
+	t.Helper()
+
+	require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
+
+	resp := doRequest(t, http.MethodDelete, "/user/"+createdUser.ID.String(), nil)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	resp = doRequest(t, http.MethodGet, "/user/"+createdUser.ID.String(), nil)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	var errorResponse struct {
+		Title string `json:"title"`
+	}
+
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&errorResponse), "failed to unmarshal error response")
+
+	assert.Equal(t, "Not found", errorResponse.Title)
+}
+
+// doRequest sends a request to the test server and returns the response. If body is not nil,
+// it is encoded as JSON and sent as the request body with the header Content-Type: application/json.
+func doRequest(t *testing.T, method, path string, body any) *http.Response {
+	t.Helper()
+
+	var reader io.Reader
+
+	if body != nil {
+		data, err := json.Marshal(body)
 		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
 
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		reader = bytes.NewReader(data)
+	}
 
-		err = json.NewDecoder(resp.Body).Decode(&createdUser)
-		require.NoError(t, err)
+	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, reader)
+	require.NoError(t, err)
 
-		assert.NotEqual(t, uuid.Nil, createdUser.ID)
-		assert.Equal(t, userData.Name, createdUser.Name)
-	})
-
-	// --- Test Get User ---
-	t.Run("GetUser", func(t *testing.T) {
-		require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
-
-		resp, err := client.Get(srv.URL + "/user/" + createdUser.ID.String())
-		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
-
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		var user domain.User
-		err = json.NewDecoder(resp.Body).Decode(&user)
-		require.NoError(t, err)
-
-		assert.Equal(t, createdUser.ID, user.ID)
-		assert.Equal(t, createdUser.Name, user.Name)
-	})
-
-	// --- Test Get Users ---
-	t.Run("GetUsers", func(t *testing.T) {
-		resp, err := client.Get(srv.URL + "/user")
-		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
-
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		var users []domain.User
-		err = json.NewDecoder(resp.Body).Decode(&users)
-		require.NoError(t, err)
-
-		assert.GreaterOrEqual(t, len(users), 1)
-	})
-
-	// --- Test Update User ---
-	t.Run("UpdateUser", func(t *testing.T) {
-		require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
-
-		updatedUserData := domain.UserData{
-			Name: "Jane",
-		}
-		body, _ := json.Marshal(updatedUserData)
-
-		req, err := http.NewRequest(http.MethodPut, srv.URL+"/user/"+createdUser.ID.String(), bytes.NewBuffer(body))
-		require.NoError(t, err)
+	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
 
-		resp, err := client.Do(req)
-		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
+	client := &http.Client{Timeout: testTimeout}
 
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
 
-		var updatedUser domain.User
-		err = json.NewDecoder(resp.Body).Decode(&updatedUser)
-		require.NoError(t, err)
-
-		assert.Equal(t, createdUser.ID, updatedUser.ID)
-		assert.Equal(t, updatedUserData.Name, updatedUser.Name)
-	})
-
-	// --- Test Delete User ---
-	t.Run("DeleteUser", func(t *testing.T) {
-		require.NotEqual(t, uuid.Nil, createdUser.ID, "CreateUser test must run first and successfully")
-
-		req, err := http.NewRequest(http.MethodDelete, srv.URL+"/user/"+createdUser.ID.String(), nil)
-		require.NoError(t, err)
-
-		resp, err := client.Do(req)
-		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
-
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		// Verify user is deleted
-		resp, err = client.Get(srv.URL + "/user/" + createdUser.ID.String())
-		require.NoError(t, err)
-		defer resp.Body.Close() // nolint:errcheck
-
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-
-		bodyBytes, err := io.ReadAll(resp.Body)
-		require.NoError(t, err, "failed to read body of not found response")
-
-		type ErrorResponse struct {
-			Title string `json:"title"`
-		}
-		var errorResponse ErrorResponse
-		err = json.Unmarshal(bodyBytes, &errorResponse)
-		require.NoError(t, err, "failed to unmarshal error response")
-
-		assert.Equal(t, "Not found", errorResponse.Title)
-	})
+	return resp
 }

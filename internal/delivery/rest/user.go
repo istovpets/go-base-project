@@ -7,15 +7,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const invalidUUIDTitle = "Invalid uuid"
+
 func (r *Rest) getUsers(c fuego.ContextNoBody) ([]domain.User, error) {
 	return r.usecase.GetUsers(c.Context())
 }
 
 func (r *Rest) getUser(c fuego.ContextNoBody) (*domain.User, error) {
 	s := c.PathParam("id")
+
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return nil, fuego.BadRequestError{Title: "Invalid uuid", Detail: s, Err: err}
+		return nil, fuego.BadRequestError{Title: invalidUUIDTitle, Detail: s, Err: err}
 	}
 
 	return r.usecase.GetUser(c.Context(), id)
@@ -32,9 +35,10 @@ func (r *Rest) createUser(c fuego.ContextWithBody[domain.UserData]) (*domain.Use
 
 func (r *Rest) updateUser(c fuego.ContextWithBody[domain.UserData]) (*domain.User, error) {
 	s := c.PathParam("id")
+
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return nil, fuego.BadRequestError{Title: "Invalid uuid", Detail: s, Err: err}
+		return nil, fuego.BadRequestError{Title: invalidUUIDTitle, Detail: s, Err: err}
 	}
 
 	body, err := c.Body()
@@ -47,9 +51,10 @@ func (r *Rest) updateUser(c fuego.ContextWithBody[domain.UserData]) (*domain.Use
 
 func (r *Rest) deleteUser(c fuego.ContextNoBody) (any, error) {
 	s := c.PathParam("id")
+
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return nil, fuego.BadRequestError{Title: "Invalid uuid", Detail: s, Err: err}
+		return nil, fuego.BadRequestError{Title: invalidUUIDTitle, Detail: s, Err: err}
 	}
 
 	return nil, r.usecase.DeleteUser(c.Context(), id)

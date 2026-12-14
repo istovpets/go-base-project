@@ -1,16 +1,17 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
 	"base-project/internal/config"
 	"base-project/internal/delivery/rest"
 	"base-project/internal/infrastructure/repository"
+	"base-project/internal/pkg/logging"
 	"base-project/internal/usecase"
-	"context"
-	"fmt"
-	"log/slog"
-	"os"
-	"sync"
-	"time"
 )
 
 type App struct {
@@ -29,24 +30,16 @@ type App struct {
 
 func New() *App {
 	a := &App{}
-	initLog(&a.Config().LogLevel)
+	logging.Init(&a.Config().LogLevel)
 
 	return a
-}
-
-func initLog(level slog.Leveler) {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout,
-		&slog.HandlerOptions{
-			Level: level,
-		}))
-	slog.SetDefault(logger)
 }
 
 // Start/Stop
 
 func (a *App) Start(cancel context.CancelCauseFunc) error {
 	if err := a.Repository().Connect(a.Config().DBConnStr, 5*time.Second); err != nil {
-		return fmt.Errorf("failed to connect to database: %v", err)
+		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 
 	a.Rest().Start(cancel)
@@ -67,7 +60,7 @@ func (a *App) CheckHealth(ctx context.Context) error {
 func (a *App) Wait(ctx context.Context) error {
 	<-ctx.Done()
 
-	if err := context.Cause(ctx); err != nil && err != context.Canceled {
+	if err := context.Cause(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		return err
 	}
 

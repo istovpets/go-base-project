@@ -1,11 +1,12 @@
 package postgres
 
 import (
-	"base-project/internal/domain"
-	"base-project/internal/infrastructure/repository/postgres/queries"
 	"context"
 	"errors"
 	"fmt"
+
+	"base-project/internal/domain"
+	"base-project/internal/infrastructure/repository/postgres/queries"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,6 +54,7 @@ func (db *Database) UpdateUser(ctx context.Context, user domain.User) (*domain.U
 	if err != nil {
 		return nil, err
 	}
+
 	if n == 0 {
 		return nil, errUserNotFound(user.ID)
 	}
@@ -65,6 +67,7 @@ func (db *Database) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+
 	if n == 0 {
 		return errUserNotFound(id)
 	}

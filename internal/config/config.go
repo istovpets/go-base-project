@@ -9,7 +9,7 @@ import (
 
 type Config struct {
 	LogLevel  slog.LevelVar `env:"LOG_LEVEL" envDefault:"info"`
-	Port      int16         `env:"PORT" envDefault:"9999"`
+	Port      uint16        `env:"PORT" envDefault:"9999"`
 	DBConnStr string        `env:"DB_CONN_STR"`
 }
 

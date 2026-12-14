@@ -80,10 +80,18 @@ The application will be available at `http://localhost:8080` (or the port specif
 
 ## Makefile Commands
 
-- `make all`: Generates, lints and tests.
+- `make all`: Generates code, runs `go mod tidy`, formats the code, then runs all checks (`make validate`).
 - `make lint`: Lints the code.
-- `make test`: Runs tests.
+- `make fmt`: Formats the code.
+- `make test`: Runs `go vet` and tests.
+- `make build`: Builds all packages.
+- `make vuln`: Checks the code and its dependencies for known vulnerabilities (govulncheck).
 - `make generate`: Generates code.
+- `make tidy`: Runs `go mod tidy`.
+- `make check-fmt`: Checks that the code is formatted.
+- `make check-tidy`: Checks that `go mod tidy` has nothing to change.
+- `make check-generate`: Checks that the generated SQL query code is up to date.
+- `make check-migrations`: Validates migrations.
 - `make migrate-new`: Creates a new migration.
 - `make migrate-up`: Applies migrations.
 - `make db-up`: Starts the database container.
@@ -92,4 +100,4 @@ The application will be available at `http://localhost:8080` (or the port specif
 - `make db-down`: Stops and removes the database container.
 - `make db-clean`: Stops and removes the database container and removes data.
 - `make dep-up`: Starts the dependencies (database).
-- `make validate`: Lints and tests.
+- `make validate`: Runs all checks without changing files: formatting, `go mod tidy`, generated code, migrations, lint, build, tests and vulnerabilities.
