@@ -30,8 +30,9 @@ type appProcess struct {
 	started chan struct{} // closed when "application started" appears in the log
 	done    chan struct{} // closed when the output has been read to the end
 
-	mu   sync.Mutex
-	logs []string
+	mu      sync.Mutex
+	logs    []string
+	scanErr error // output read error, for example a line that is too long
 }
 
 // startApp runs the built application binary with the given environment variables.
@@ -81,6 +82,10 @@ func (p *appProcess) readLogs(r io.Reader) {
 			once.Do(func() { close(p.started) })
 		}
 	}
+
+	p.mu.Lock()
+	p.scanErr = scanner.Err()
+	p.mu.Unlock()
 }
 
 // wait waits for the process to exit and returns the exit code and the whole output.
@@ -88,6 +93,13 @@ func (p *appProcess) wait(t *testing.T) (int, []string) {
 	t.Helper()
 
 	<-p.done // the output must be read before cmd.Wait: Wait closes the output pipe
+
+	p.mu.Lock()
+	scanErr := p.scanErr
+	p.mu.Unlock()
+
+	// If the output was not read to the end, the process may block writing to the pipe, and cmd.Wait would not return.
+	require.NoError(t, scanErr, "failed to read process output")
 
 	err := p.cmd.Wait()
 
@@ -177,12 +189,13 @@ func TestAppExitCodeDatabaseUnavailable(t *testing.T) {
 
 // TestAppExitCodeHTTPServerFailed checks that the application exits with code 1
 // if the HTTP server fails to start.
-// The test occupies the port with its own socket before starting the application, so the application
-// server never opens the port and the health check fails; the "failed to check health"
-// log record confirms it.
+// The test occupies the port on all machine addresses with its own socket before starting the application.
+// A socket on all addresses conflicts with the application server on any OS (a socket only on 127.0.0.1
+// would not stop the server on macOS and BSD with SO_REUSEADDR), so the application server never opens
+// the port and the health check fails; the "failed to check health" log record confirms it.
 // The test fails on code where main just returns after an error: the exit code is 0 then.
 func TestAppExitCodeHTTPServerFailed(t *testing.T) {
-	busy, port := listenTCP(t, "127.0.0.1:0")
+	busy, port := listenTCP(t, ":0")
 	defer busy.Close()
 
 	p := startApp(t, "DB_CONN_STR="+dbConnStr, "PORT="+strconv.Itoa(port))

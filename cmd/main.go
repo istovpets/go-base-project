@@ -40,9 +40,13 @@ func run() (err error) {
 	}
 
 	defer func() {
-		err := a.Stop()
-		if err != nil {
-			slog.Error("error occurred while stopping the application", logging.Err(err))
+		stopErr := a.Stop()
+		if stopErr != nil {
+			slog.Error("error occurred while stopping the application", logging.Err(stopErr))
+
+			if err == nil {
+				err = stopErr
+			}
 		}
 
 		slog.Debug("application stopped")

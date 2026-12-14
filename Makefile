@@ -1,5 +1,7 @@
 # Common variables
 GOLANGCI_LINT_VERSION := 2.16.0
+# The version is in the file name, so changing GOLANGCI_LINT_VERSION rebuilds the linter.
+GOLANGCI_LINT := ./bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK_VERSION := 1.11.0
 MIGRATIONS_DIR=./migrations/postgres/main
 QUERIES_DIR := ./internal/infrastructure/repository/postgres/queries
@@ -7,8 +9,8 @@ QUERIES_DIR := ./internal/infrastructure/repository/postgres/queries
 # The goose version is taken from go.mod: integration tests apply migrations with
 # the goose library of the same version. The command runs outside the project module (@version),
 # because its database drivers are not in the project go.sum.
-GOOSE_VERSION := $(shell go list -m -f '{{.Version}}' github.com/pressly/goose/v3)
-GOOSE := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+GOOSE_VERSION = $(shell go list -m -f '{{.Version}}' github.com/pressly/goose/v3)
+GOOSE = go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 
 
 # DB variables
@@ -28,19 +30,20 @@ DB_VOLUME := base_project_pgdata
 
 # The linter is built with the installed Go: a prebuilt binary built with an older Go
 # cannot analyze code for a newer language version.
-./bin/golangci-lint:
+$(GOLANGCI_LINT):
 	mkdir -p ./bin
 	GOBIN=$(PWD)/bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$(GOLANGCI_LINT_VERSION)
+	mv ./bin/golangci-lint $(GOLANGCI_LINT)
 
 .PHONY: lint
 lint:
-	$(MAKE) ./bin/golangci-lint
-	./bin/golangci-lint run ./...
+	$(MAKE) $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) run ./...
 
 .PHONY: fmt
 fmt:
-	$(MAKE) ./bin/golangci-lint
-	./bin/golangci-lint fmt ./...
+	$(MAKE) $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) fmt ./...
 
 .PHONY: test
 test:
@@ -67,8 +70,8 @@ tidy:
 
 .PHONY: check-fmt
 check-fmt:
-	$(MAKE) ./bin/golangci-lint
-	./bin/golangci-lint fmt --diff ./...
+	$(MAKE) $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) fmt --diff ./...
 
 .PHONY: check-tidy
 check-tidy:
@@ -79,14 +82,15 @@ check-tidy:
 # The queries directory is copied entirely: sqlset-gen also reads SQL files from subdirectories.
 # Only the go:generate directive of the queries package is checked; a check for a new directive
 # must be added here.
+# The directory starts with "_", so go does not treat the copy as a module package and ./... skips it.
 .PHONY: check-generate
 check-generate:
-	rm -rf ./bin/check-generate
-	mkdir -p ./bin/check-generate/queries
-	go build -o ./bin/check-generate/sqlset-gen github.com/istovpets/sqlset/cmd/sqlset-gen
-	cp -r $(QUERIES_DIR)/. ./bin/check-generate/queries/
-	cd ./bin/check-generate/queries && ../sqlset-gen --dir=. --out=queries-gen.go --pkg=queries >/dev/null
-	@diff -u $(QUERIES_DIR)/queries-gen.go ./bin/check-generate/queries/queries-gen.go \
+	rm -rf ./bin/_check-generate
+	mkdir -p ./bin/_check-generate/queries
+	go build -o ./bin/_check-generate/sqlset-gen github.com/istovpets/sqlset/cmd/sqlset-gen
+	cp -r $(QUERIES_DIR)/. ./bin/_check-generate/queries/
+	cd ./bin/_check-generate/queries && ../sqlset-gen --dir=. --out=queries-gen.go --pkg=queries >/dev/null
+	@diff -u $(QUERIES_DIR)/queries-gen.go ./bin/_check-generate/queries/queries-gen.go \
 		|| (echo "generated code is out of date: run make generate" && exit 1)
 
 .PHONY: check-migrations

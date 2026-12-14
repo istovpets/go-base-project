@@ -80,6 +80,8 @@ The application will be available at `http://localhost:8080` (or the port specif
 
 ## Makefile Commands
 
+The database started by `make db-up` keeps its data in the Docker volume `base_project_pgdata`. Earlier versions of the template kept the data in the `.pgdata` directory of the project: after updating, the database in the volume is empty, and the old `.pgdata` directory is no longer used and can be deleted.
+
 - `make all`: Generates code, runs `go mod tidy`, formats the code, then runs all checks (`make validate`).
 - `make lint`: Lints the code.
 - `make fmt`: Formats the code.
@@ -98,6 +100,6 @@ The application will be available at `http://localhost:8080` (or the port specif
 - `make db-wait`: Waits for the database to be ready.
 - `make db-start`: Starts the database and applies migrations.
 - `make db-down`: Stops and removes the database container.
-- `make db-clean`: Stops and removes the database container and removes data.
+- `make db-clean`: Stops and removes the database container and removes the data volume.
 - `make dep-up`: Starts the dependencies (database).
 - `make validate`: Runs all checks without changing files: formatting, `go mod tidy`, generated code, migrations, lint, build, tests and vulnerabilities.
